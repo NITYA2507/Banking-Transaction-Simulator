@@ -1,6 +1,7 @@
 
 import java.sql.*;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 public class BankDAO {
 
@@ -8,14 +9,16 @@ public class BankDAO {
     public boolean createAccount(int number, String name,
                                  BigDecimal balance) {
 
-        if (balance == null || balance.compareTo(BigDecimal.ZERO) < 0) {
-            System.out.println("Invalid initial balance!");
+        if (number <= 0 || name == null || name.trim().isEmpty()
+                || balance == null
+                || balance.compareTo(BigDecimal.ZERO) < 0) {
+            System.out.println("Invalid account details!");
             return false;
         }
 
-        String sql = "INSERT INTO accounts " +
-                     "(account_number, holder_name, balance) " +
-                     "VALUES (?, ?, ?)";
+        String sql = "INSERT INTO accounts "
+                + "(account_number, holder_name, balance) "
+                + "VALUES (?, ?, ?)";
 
         try (Connection con = DBConnection.getConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
@@ -38,8 +41,7 @@ public class BankDAO {
     // FIND ACCOUNT
     public BankAccount findAccount(int number) {
 
-        String sql =
-            "SELECT * FROM accounts WHERE account_number = ?";
+        String sql = "SELECT * FROM accounts WHERE account_number = ?";
 
         try (Connection con = DBConnection.getConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
@@ -49,11 +51,11 @@ public class BankDAO {
             try (ResultSet rs = ps.executeQuery()) {
 
                 if (rs.next()) {
-
-                    return new BankAccount(
-                        rs.getInt("account_number"),
-                        rs.getString("holder_name"),
-                        rs.getBigDecimal("balance")
+                    return new SavingsAccount(
+                            rs.getInt("account_number"),
+                            rs.getString("holder_name"),
+                            rs.getBigDecimal("balance"),
+                            BigDecimal.ZERO
                     );
                 }
             }
@@ -68,8 +70,7 @@ public class BankDAO {
     // DISPLAY ALL ACCOUNTS
     public void displayAllAccounts() {
 
-        String sql =
-            "SELECT * FROM accounts ORDER BY account_number";
+        String sql = "SELECT * FROM accounts ORDER BY account_number";
 
         try (Connection con = DBConnection.getConnection();
              Statement st = con.createStatement();
@@ -78,13 +79,13 @@ public class BankDAO {
             boolean found = false;
 
             while (rs.next()) {
-
                 found = true;
 
-                BankAccount account = new BankAccount(
-                    rs.getInt("account_number"),
-                    rs.getString("holder_name"),
-                    rs.getBigDecimal("balance")
+                BankAccount account = new SavingsAccount(
+                        rs.getInt("account_number"),
+                        rs.getString("holder_name"),
+                        rs.getBigDecimal("balance"),
+                        BigDecimal.ZERO
                 );
 
                 account.displayAccount();
@@ -102,41 +103,32 @@ public class BankDAO {
     // DEPOSIT MONEY
     public boolean deposit(int number, BigDecimal amount) {
 
-        if (amount == null ||
-            amount.compareTo(BigDecimal.ZERO) <= 0) {
-
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             System.out.println("Invalid deposit amount!");
             return false;
         }
 
-        String lockSQL =
-            "SELECT balance FROM accounts " +
-            "WHERE account_number = ? FOR UPDATE";
+        String lockSQL = "SELECT balance FROM accounts "
+                + "WHERE account_number = ? FOR UPDATE";
 
-        String updateSQL =
-            "UPDATE accounts SET balance = balance + ? " +
-            "WHERE account_number = ?";
+        String updateSQL = "UPDATE accounts SET balance = balance + ? "
+                + "WHERE account_number = ?";
 
-        String historySQL =
-            "INSERT INTO transactions " +
-            "(account_number, transaction_type, amount, description) " +
-            "VALUES (?, 'DEPOSIT', ?, ?)";
+        String historySQL = "INSERT INTO transactions "
+                + "(account_number, transaction_type, amount, description) "
+                + "VALUES (?, 'DEPOSIT', ?, ?)";
 
         try (Connection con = DBConnection.getConnection()) {
 
             con.setAutoCommit(false);
 
             try {
-
                 BigDecimal oldBalance;
 
-                // Lock account row
                 try (PreparedStatement ps = con.prepareStatement(lockSQL)) {
-
                     ps.setInt(1, number);
 
                     try (ResultSet rs = ps.executeQuery()) {
-
                         if (!rs.next()) {
                             throw new SQLException("Account not found!");
                         }
@@ -145,9 +137,7 @@ public class BankDAO {
                     }
                 }
 
-                // Update balance
                 try (PreparedStatement ps = con.prepareStatement(updateSQL)) {
-
                     ps.setBigDecimal(1, amount);
                     ps.setInt(2, number);
 
@@ -156,14 +146,10 @@ public class BankDAO {
                     }
                 }
 
-                // Save transaction history
-                try (PreparedStatement ps =
-                     con.prepareStatement(historySQL)) {
-
+                try (PreparedStatement ps = con.prepareStatement(historySQL)) {
                     ps.setInt(1, number);
                     ps.setBigDecimal(2, amount);
                     ps.setString(3, "Money deposited");
-
                     ps.executeUpdate();
                 }
 
@@ -176,14 +162,12 @@ public class BankDAO {
                 return true;
 
             } catch (Exception e) {
-
                 con.rollback();
                 System.out.println("Deposit failed: " + e.getMessage());
                 return false;
             }
 
         } catch (SQLException e) {
-
             System.out.println("Database error: " + e.getMessage());
             return false;
         }
@@ -192,41 +176,32 @@ public class BankDAO {
     // WITHDRAW MONEY
     public boolean withdraw(int number, BigDecimal amount) {
 
-        if (amount == null ||
-            amount.compareTo(BigDecimal.ZERO) <= 0) {
-
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             System.out.println("Invalid withdrawal amount!");
             return false;
         }
 
-        String lockSQL =
-            "SELECT balance FROM accounts " +
-            "WHERE account_number = ? FOR UPDATE";
+        String lockSQL = "SELECT balance FROM accounts "
+                + "WHERE account_number = ? FOR UPDATE";
 
-        String updateSQL =
-            "UPDATE accounts SET balance = balance - ? " +
-            "WHERE account_number = ? AND balance >= ?";
+        String updateSQL = "UPDATE accounts SET balance = balance - ? "
+                + "WHERE account_number = ? AND balance >= ?";
 
-        String historySQL =
-            "INSERT INTO transactions " +
-            "(account_number, transaction_type, amount, description) " +
-            "VALUES (?, 'WITHDRAWAL', ?, ?)";
+        String historySQL = "INSERT INTO transactions "
+                + "(account_number, transaction_type, amount, description) "
+                + "VALUES (?, 'WITHDRAWAL', ?, ?)";
 
         try (Connection con = DBConnection.getConnection()) {
 
             con.setAutoCommit(false);
 
             try {
-
                 BigDecimal oldBalance;
 
-                // Lock account
                 try (PreparedStatement ps = con.prepareStatement(lockSQL)) {
-
                     ps.setInt(1, number);
 
                     try (ResultSet rs = ps.executeQuery()) {
-
                         if (!rs.next()) {
                             throw new SQLException("Account not found!");
                         }
@@ -235,14 +210,11 @@ public class BankDAO {
                     }
                 }
 
-                // Check balance
                 if (oldBalance.compareTo(amount) < 0) {
                     throw new SQLException("Insufficient balance!");
                 }
 
-                // Deduct amount
                 try (PreparedStatement ps = con.prepareStatement(updateSQL)) {
-
                     ps.setBigDecimal(1, amount);
                     ps.setInt(2, number);
                     ps.setBigDecimal(3, amount);
@@ -252,14 +224,10 @@ public class BankDAO {
                     }
                 }
 
-                // Save history
-                try (PreparedStatement ps =
-                     con.prepareStatement(historySQL)) {
-
+                try (PreparedStatement ps = con.prepareStatement(historySQL)) {
                     ps.setInt(1, number);
                     ps.setBigDecimal(2, amount);
                     ps.setString(3, "Money withdrawn");
-
                     ps.executeUpdate();
                 }
 
@@ -272,14 +240,12 @@ public class BankDAO {
                 return true;
 
             } catch (Exception e) {
-
                 con.rollback();
                 System.out.println("Withdrawal failed: " + e.getMessage());
                 return false;
             }
 
         } catch (SQLException e) {
-
             System.out.println("Database error: " + e.getMessage());
             return false;
         }
@@ -288,50 +254,41 @@ public class BankDAO {
     // TRANSFER MONEY
     public boolean transfer(int from, int to, BigDecimal amount) {
 
-        if (from == to || amount == null ||
-            amount.compareTo(BigDecimal.ZERO) <= 0) {
-
+        if (from <= 0 || to <= 0 || from == to
+                || amount == null
+                || amount.compareTo(BigDecimal.ZERO) <= 0) {
             System.out.println("Invalid transfer details!");
             return false;
         }
 
-        String lockSQL =
-            "SELECT account_number, balance FROM accounts " +
-            "WHERE account_number IN (?, ?) " +
-            "ORDER BY account_number FOR UPDATE";
+        String lockSQL = "SELECT account_number, balance FROM accounts "
+                + "WHERE account_number IN (?, ?) "
+                + "ORDER BY account_number FOR UPDATE";
 
-        String debitSQL =
-            "UPDATE accounts SET balance = balance - ? " +
-            "WHERE account_number = ? AND balance >= ?";
+        String debitSQL = "UPDATE accounts SET balance = balance - ? "
+                + "WHERE account_number = ? AND balance >= ?";
 
-        String creditSQL =
-            "UPDATE accounts SET balance = balance + ? " +
-            "WHERE account_number = ?";
+        String creditSQL = "UPDATE accounts SET balance = balance + ? "
+                + "WHERE account_number = ?";
 
-        String historySQL =
-            "INSERT INTO transactions " +
-            "(account_number, transaction_type, amount, description) " +
-            "VALUES (?, ?, ?, ?)";
+        String historySQL = "INSERT INTO transactions "
+                + "(account_number, transaction_type, amount, description) "
+                + "VALUES (?, ?, ?, ?)";
 
         try (Connection con = DBConnection.getConnection()) {
 
             con.setAutoCommit(false);
 
             try {
-
                 BigDecimal senderBalance = null;
                 int found = 0;
 
-                // Lock both accounts in account-number order
                 try (PreparedStatement ps = con.prepareStatement(lockSQL)) {
-
                     ps.setInt(1, from);
                     ps.setInt(2, to);
 
                     try (ResultSet rs = ps.executeQuery()) {
-
                         while (rs.next()) {
-
                             found++;
 
                             if (rs.getInt("account_number") == from) {
@@ -349,9 +306,7 @@ public class BankDAO {
                     throw new SQLException("Insufficient balance!");
                 }
 
-                // Deduct from sender
                 try (PreparedStatement ps = con.prepareStatement(debitSQL)) {
-
                     ps.setBigDecimal(1, amount);
                     ps.setInt(2, from);
                     ps.setBigDecimal(3, amount);
@@ -361,9 +316,7 @@ public class BankDAO {
                     }
                 }
 
-                // Add to receiver
                 try (PreparedStatement ps = con.prepareStatement(creditSQL)) {
-
                     ps.setBigDecimal(1, amount);
                     ps.setInt(2, to);
 
@@ -372,27 +325,19 @@ public class BankDAO {
                     }
                 }
 
-                // Sender history
-                try (PreparedStatement ps =
-                     con.prepareStatement(historySQL)) {
-
+                try (PreparedStatement ps = con.prepareStatement(historySQL)) {
                     ps.setInt(1, from);
                     ps.setString(2, "TRANSFER_SENT");
                     ps.setBigDecimal(3, amount);
                     ps.setString(4, "Transferred to account " + to);
-
                     ps.executeUpdate();
                 }
 
-                // Receiver history
-                try (PreparedStatement ps =
-                     con.prepareStatement(historySQL)) {
-
+                try (PreparedStatement ps = con.prepareStatement(historySQL)) {
                     ps.setInt(1, to);
                     ps.setString(2, "TRANSFER_RECEIVED");
                     ps.setBigDecimal(3, amount);
                     ps.setString(4, "Received from account " + from);
-
                     ps.executeUpdate();
                 }
 
@@ -406,26 +351,34 @@ public class BankDAO {
                 return true;
 
             } catch (Exception e) {
-
                 con.rollback();
                 System.out.println("Transfer failed: " + e.getMessage());
                 return false;
             }
 
         } catch (SQLException e) {
-
             System.out.println("Database error: " + e.getMessage());
             return false;
         }
     }
 
+    // CONVERT DATABASE TRANSACTION TYPE TO ENUM
+    private TransactionType convertTransactionType(String type) {
+
+        if (type.equals("TRANSFER_SENT")
+                || type.equals("TRANSFER_RECEIVED")) {
+            return TransactionType.TRANSFER;
+        }
+
+        return TransactionType.valueOf(type);
+    }
+
     // TRANSACTION HISTORY
     public void showHistory(int number) {
 
-        String sql =
-            "SELECT * FROM transactions " +
-            "WHERE account_number = ? " +
-            "ORDER BY transaction_date, transaction_id";
+        String sql = "SELECT * FROM transactions "
+                + "WHERE account_number = ? "
+                + "ORDER BY transaction_date, transaction_id";
 
         try (Connection con = DBConnection.getConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
@@ -439,16 +392,16 @@ public class BankDAO {
                 System.out.println("\n========== TRANSACTION HISTORY ==========");
 
                 while (rs.next()) {
-
                     found = true;
 
                     Transaction t = new Transaction(
-                        rs.getLong("transaction_id"),
-                        rs.getInt("account_number"),
-                        rs.getString("transaction_type"),
-                        rs.getBigDecimal("amount"),
-                        rs.getString("description"),
-                        rs.getTimestamp("transaction_date").toLocalDateTime()
+                            rs.getLong("transaction_id"),
+                            rs.getInt("account_number"),
+                            convertTransactionType(
+                                    rs.getString("transaction_type")),
+                            rs.getBigDecimal("amount"),
+                            rs.getString("description"),
+                            rs.getTimestamp("transaction_date").toLocalDateTime()
                     );
 
                     System.out.println(t);
@@ -459,8 +412,8 @@ public class BankDAO {
                 }
             }
 
-        } catch (SQLException e) {
-            System.out.println(e.getMessage());
+        } catch (SQLException | IllegalArgumentException e) {
+            System.out.println("Unable to display history: " + e.getMessage());
         }
     }
 
@@ -477,7 +430,6 @@ public class BankDAO {
         System.out.println("\n========== ACCOUNT STATEMENT ==========");
 
         account.displayAccount();
-
         showHistory(number);
     }
 }

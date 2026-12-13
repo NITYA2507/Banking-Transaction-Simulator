@@ -24,17 +24,32 @@ public class TransactionTask implements Runnable {
 
         System.out.println("\n" + threadName + " started.");
 
-        if (operation.equalsIgnoreCase("deposit")) {
+        try {
 
-            bank.deposit(accountNumber, amount);
+            if (operation.equalsIgnoreCase("deposit")) {
 
-        } else if (operation.equalsIgnoreCase("withdraw")) {
+                if (bank.deposit(accountNumber, amount)) {
+                    System.out.println(threadName + ": Deposit successful!");
+                }
 
-            bank.withdraw(accountNumber, amount);
+            } else if (operation.equalsIgnoreCase("withdraw")) {
 
-        } else {
+                if (bank.withdraw(accountNumber, amount)) {
+                    System.out.println(threadName + ": Withdrawal successful!");
+                }
 
-            System.out.println("Invalid transaction operation!");
+            } else {
+
+                System.out.println("Invalid transaction operation!");
+            }
+
+        } catch (BankingException e) {
+
+            System.out.println(threadName + ": " + e.getMessage());
+
+        } catch (Exception e) {
+
+            System.out.println(threadName + ": Error - " + e.getMessage());
         }
 
         System.out.println(threadName + " completed.");

@@ -1,42 +1,151 @@
 
 import java.math.BigDecimal;
 
-public class BankService {
+public class BankService implements BankingOperations {
 
-    private BankDAO dao = new BankDAO();
+    private BankDAO bankDAO;
 
-    public void createAccount(int number, String name,
-                              BigDecimal balance) {
+    public BankService() {
+        bankDAO = new BankDAO();
+    }
 
-        if (name == null || name.trim().isEmpty()) {
-            System.out.println("Name cannot be empty!");
-            return;
+    // CREATE ACCOUNT
+    @Override
+    public boolean createAccount(int accountNumber, String holderName,
+                                 BigDecimal initialBalance)
+                                 throws BankingException {
+
+        AccountValidator.validateAccountNumber(accountNumber);
+        AccountValidator.validateHolderName(holderName);
+        AccountValidator.validateInitialBalance(initialBalance);
+
+        if (bankDAO.findAccount(accountNumber) != null) {
+            throw new DuplicateAccountException(
+                    "Account already exists!");
         }
 
-        dao.createAccount(number, name, balance);
+        return bankDAO.createAccount(
+                accountNumber, holderName, initialBalance);
     }
 
-    public void displayAccounts() {
-        dao.displayAllAccounts();
+    // DEPOSIT
+    @Override
+    public boolean deposit(int accountNumber, BigDecimal amount)
+                           throws BankingException {
+
+        AccountValidator.validateAccountNumber(accountNumber);
+        AccountValidator.validateAmount(amount);
+
+        if (bankDAO.findAccount(accountNumber) == null) {
+            throw new AccountNotFoundException(
+                    "Account not found!");
+        }
+
+        return bankDAO.deposit(accountNumber, amount);
     }
 
-    public void deposit(int number, BigDecimal amount) {
-        dao.deposit(number, amount);
+    // WITHDRAW
+    @Override
+    public boolean withdraw(int accountNumber, BigDecimal amount)
+                            throws BankingException {
+
+        AccountValidator.validateAccountNumber(accountNumber);
+        AccountValidator.validateAmount(amount);
+
+        BankAccount account = bankDAO.findAccount(accountNumber);
+
+        if (account == null) {
+            throw new AccountNotFoundException(
+                    "Account not found!");
+        }
+
+        if (account.getBalance().compareTo(amount) < 0) {
+            throw new InsufficientBalanceException(
+                    "Insufficient balance!");
+        }
+
+        return bankDAO.withdraw(accountNumber, amount);
     }
 
-    public void withdraw(int number, BigDecimal amount) {
-        dao.withdraw(number, amount);
+    // TRANSFER
+    @Override
+    public boolean transfer(int senderAccount, int receiverAccount,
+                             BigDecimal amount)
+                             throws BankingException {
+
+        AccountValidator.validateTransfer(
+                senderAccount, receiverAccount);
+
+        AccountValidator.validateAmount(amount);
+
+        BankAccount sender = bankDAO.findAccount(senderAccount);
+        BankAccount receiver = bankDAO.findAccount(receiverAccount);
+
+        if (sender == null) {
+            throw new AccountNotFoundException(
+                    "Sender account not found!");
+        }
+
+        if (receiver == null) {
+            throw new AccountNotFoundException(
+                    "Receiver account not found!");
+        }
+
+        if (sender.getBalance().compareTo(amount) < 0) {
+            throw new InsufficientBalanceException(
+                    "Insufficient balance for transfer!");
+        }
+
+        return bankDAO.transfer(
+                senderAccount, receiverAccount, amount);
     }
 
-    public void transfer(int from, int to, BigDecimal amount) {
-        dao.transfer(from, to, amount);
+    // SEARCH ACCOUNT
+    public BankAccount getAccount(int accountNumber)
+                                  throws BankingException {
+
+        AccountValidator.validateAccountNumber(accountNumber);
+
+        BankAccount account = bankDAO.findAccount(accountNumber);
+
+        if (account == null) {
+            throw new AccountNotFoundException(
+                    "Account not found!");
+        }
+
+        return account;
     }
 
-    public void transactionHistory(int number) {
-        dao.showHistory(number);
+    // DISPLAY ALL ACCOUNTS
+    public void displayAllAccounts() {
+        bankDAO.displayAllAccounts();
     }
 
-    public void accountStatement(int number) {
-        dao.generateStatement(number);
+    // TRANSACTION HISTORY
+    public void showHistory(int accountNumber)
+                           throws BankingException {
+
+        AccountValidator.validateAccountNumber(accountNumber);
+
+        if (bankDAO.findAccount(accountNumber) == null) {
+            throw new AccountNotFoundException(
+                    "Account not found!");
+        }
+
+        bankDAO.showHistory(accountNumber);
+    }
+
+    // ACCOUNT STATEMENT
+    public void generateStatement(int accountNumber)
+                                  throws BankingException {
+
+        AccountValidator.validateAccountNumber(accountNumber);
+
+        if (bankDAO.findAccount(accountNumber) == null) {
+            throw new AccountNotFoundException(
+                    "Account not found!");
+        }
+
+        bankDAO.generateStatement(accountNumber);
     }
 }
